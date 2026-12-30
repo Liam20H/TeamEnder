@@ -234,58 +234,6 @@ public class TeamChestCommand implements TabExecutor {
             player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
             return;
         }
-
-        private void transferOwner(Player player, String[] args) {
-            if (!player.hasPermission("teamender.owner")) {
-                player.sendMessage(plugin.getMessageManager().message("no_permission", null));
-                return;
-            }
-            Team team = plugin.getTeamManager().getTeam(player);
-            if (team == null) {
-                player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
-                return;
-            }
-            if (!team.getOwner().equals(player.getUniqueId())) {
-                player.sendMessage(plugin.getMessageManager().message("not_owner", null));
-                return;
-            }
-            if (args.length < 2) {
-                player.sendMessage(Component.text("Verwendung: /tc setowner <Mitglied>").color(NamedTextColor.RED));
-                return;
-            }
-            Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                player.sendMessage(plugin.getMessageManager().message("player_not_found", null));
-                return;
-            }
-            if (!plugin.getTeamManager().transferOwnership(team, target.getUniqueId())) {
-                player.sendMessage(Component.text("Der Spieler muss Mitglied deines Teams sein.")
-                        .color(NamedTextColor.RED));
-                return;
-            }
-            target.sendMessage(plugin.getMessageManager().message("owner_changed",
-                    Map.of("player", target.getName())));
-            player.sendMessage(plugin.getMessageManager().message("owner_changed",
-                    Map.of("player", target.getName())));
-        }
-
-        private void teamChat(Player player, String[] args) {
-            if (!player.hasPermission("teamender.chat")) {
-                player.sendMessage(plugin.getMessageManager().message("no_permission", null));
-                return;
-            }
-            Team team = plugin.getTeamManager().getTeam(player);
-            if (team == null) {
-                player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
-                return;
-            }
-            if (args.length < 2) {
-                player.sendMessage(plugin.getMessageManager().message("chat_usage", null));
-                return;
-            }
-            plugin.getTeamManager().broadcastTeamChat(team, player,
-                    String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
-        }
         player.sendMessage(Component.text("Team: " + team.getName()).color(NamedTextColor.AQUA));
         for (Map.Entry<UUID, TeamRole> entry : team.getMembers().entrySet()) {
             org.bukkit.OfflinePlayer member = plugin.getServer().getOfflinePlayer(entry.getKey());
@@ -294,6 +242,58 @@ public class TeamChestCommand implements TabExecutor {
                     + " [" + entry.getValue() + "] " + (online ? "Online" : "Offline"))
                     .color(online ? NamedTextColor.GREEN : NamedTextColor.GRAY));
         }
+    }
+
+    private void transferOwner(Player player, String[] args) {
+        if (!player.hasPermission("teamender.owner")) {
+            player.sendMessage(plugin.getMessageManager().message("no_permission", null));
+            return;
+        }
+        Team team = plugin.getTeamManager().getTeam(player);
+        if (team == null) {
+            player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
+            return;
+        }
+        if (!team.getOwner().equals(player.getUniqueId())) {
+            player.sendMessage(plugin.getMessageManager().message("not_owner", null));
+            return;
+        }
+        if (args.length < 2) {
+            player.sendMessage(Component.text("Verwendung: /tc setowner <Mitglied>").color(NamedTextColor.RED));
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        if (target == null) {
+            player.sendMessage(plugin.getMessageManager().message("player_not_found", null));
+            return;
+        }
+        if (!plugin.getTeamManager().transferOwnership(team, target.getUniqueId())) {
+            player.sendMessage(Component.text("Der Spieler muss Mitglied deines Teams sein.")
+                    .color(NamedTextColor.RED));
+            return;
+        }
+        target.sendMessage(plugin.getMessageManager().message("owner_changed",
+                Map.of("player", target.getName())));
+        player.sendMessage(plugin.getMessageManager().message("owner_changed",
+                Map.of("player", target.getName())));
+    }
+
+    private void teamChat(Player player, String[] args) {
+        if (!player.hasPermission("teamender.chat")) {
+            player.sendMessage(plugin.getMessageManager().message("no_permission", null));
+            return;
+        }
+        Team team = plugin.getTeamManager().getTeam(player);
+        if (team == null) {
+            player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
+            return;
+        }
+        if (args.length < 2) {
+            player.sendMessage(plugin.getMessageManager().message("chat_usage", null));
+            return;
+        }
+        plugin.getTeamManager().broadcastTeamChat(team, player,
+                String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
     }
 
     private void disband(Player player, String[] args) {
