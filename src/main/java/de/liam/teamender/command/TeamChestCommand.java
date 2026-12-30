@@ -70,6 +70,8 @@ public class TeamChestCommand implements TabExecutor {
             case "kick" -> kick(player, args);
             case "list" -> list(player);
             case "disband" -> disband(player, args);
+            case "setowner" -> transferOwner(player, args);
+            case "chat" -> teamChat(player, args);
             case "admin" -> admin(player, args);
             default -> player.sendMessage(Component.text("Unbekannter Befehl. Nutze /tc.").color(NamedTextColor.RED));
         }
@@ -133,6 +135,10 @@ public class TeamChestCommand implements TabExecutor {
                     .color(NamedTextColor.RED));
             return;
         }
+        if (team.getMembers().size() >= plugin.getConfigManager().maxMembers()) {
+            player.sendMessage(plugin.getMessageManager().message("team_full", null));
+            return;
+        }
         plugin.getTeamManager().invite(player, target);
         player.sendMessage(plugin.getMessageManager().message("invite_sent",
                 Map.of("player", target.getName())));
@@ -156,7 +162,10 @@ public class TeamChestCommand implements TabExecutor {
             player.sendMessage(plugin.getMessageManager().message("already_in_team", null));
             return;
         }
-        plugin.getTeamManager().addMember(team, player.getUniqueId(), TeamRole.MEMBER);
+        if (!plugin.getTeamManager().addMember(team, player.getUniqueId(), TeamRole.MEMBER)) {
+            player.sendMessage(plugin.getMessageManager().message("team_full", null));
+            return;
+        }
         plugin.getTeamManager().removeInvite(player.getUniqueId());
         player.sendMessage(plugin.getMessageManager().message("member_added",
                 Map.of("player", player.getName())));
@@ -225,6 +234,58 @@ public class TeamChestCommand implements TabExecutor {
             player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
             return;
         }
+
+        private void transferOwner(Player player, String[] args) {
+            if (!player.hasPermission("teamender.owner")) {
+                player.sendMessage(plugin.getMessageManager().message("no_permission", null));
+                return;
+            }
+            Team team = plugin.getTeamManager().getTeam(player);
+            if (team == null) {
+                player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
+                return;
+            }
+            if (!team.getOwner().equals(player.getUniqueId())) {
+                player.sendMessage(plugin.getMessageManager().message("not_owner", null));
+                return;
+            }
+            if (args.length < 2) {
+                player.sendMessage(Component.text("Verwendung: /tc setowner <Mitglied>").color(NamedTextColor.RED));
+                return;
+            }
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                player.sendMessage(plugin.getMessageManager().message("player_not_found", null));
+                return;
+            }
+            if (!plugin.getTeamManager().transferOwnership(team, target.getUniqueId())) {
+                player.sendMessage(Component.text("Der Spieler muss Mitglied deines Teams sein.")
+                        .color(NamedTextColor.RED));
+                return;
+            }
+            target.sendMessage(plugin.getMessageManager().message("owner_changed",
+                    Map.of("player", target.getName())));
+            player.sendMessage(plugin.getMessageManager().message("owner_changed",
+                    Map.of("player", target.getName())));
+        }
+
+        private void teamChat(Player player, String[] args) {
+            if (!player.hasPermission("teamender.chat")) {
+                player.sendMessage(plugin.getMessageManager().message("no_permission", null));
+                return;
+            }
+            Team team = plugin.getTeamManager().getTeam(player);
+            if (team == null) {
+                player.sendMessage(plugin.getMessageManager().message("not_in_team", null));
+                return;
+            }
+            if (args.length < 2) {
+                player.sendMessage(plugin.getMessageManager().message("chat_usage", null));
+                return;
+            }
+            plugin.getTeamManager().broadcastTeamChat(team, player,
+                    String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+        }
         player.sendMessage(Component.text("Team: " + team.getName()).color(NamedTextColor.AQUA));
         for (Map.Entry<UUID, TeamRole> entry : team.getMembers().entrySet()) {
             org.bukkit.OfflinePlayer member = plugin.getServer().getOfflinePlayer(entry.getKey());
@@ -268,12 +329,12 @@ public class TeamChestCommand implements TabExecutor {
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(Component.text("Verwendung: /tc admin <gui|list|view|forceadd|forcekick|setowner|rename|setcolor|setsize|delete|reload>")
+            player.sendMessage(Component.text("Verwendung: /tc admin <gui|list|view|forceadd|forcekick|setowner|rename|setcolor|setsize|delete|backup|backups|restore|reload>")
                     .color(NamedTextColor.RED));
             return;
         }
         switch (args[1].toLowerCase(Locale.ROOT)) {
-            case "gui" -> openAdminGui(player);
+            case "gui" -> openAdminGui(player, 0, args.length >= 3 ? args[2] : "");
             case "list" -> {
                 for (Team team : plugin.getTeamManager().getTeams()) {
                     player.sendMessage(Component.text("- " + team.getName() + " (" + team.getMembers().size() + " Mitglieder)")
@@ -300,21 +361,31 @@ public class TeamChestCommand implements TabExecutor {
             case "setcolor" -> setColor(player, args);
             case "setsize" -> setSize(player, args);
             case "delete" -> delete(player, args);
+            case "backup" -> backup(player, args);
+            case "backups" -> listBackups(player, args);
+            case "restore" -> restoreBackup(player, args);
             default -> player.sendMessage(Component.text("Unbekannter Admin-Befehl.")
                     .color(NamedTextColor.RED));
         }
     }
 
-    private void openAdminGui(Player player) {
-        AdminGuiHolder holder = new AdminGuiHolder();
+    public void openAdminGui(Player player, int page, String filter) {
+        String normalizedFilter = filter == null ? "" : filter.toLowerCase(Locale.ROOT);
+        List<Team> filteredTeams = plugin.getTeamManager().getTeams().stream()
+                .filter(team -> normalizedFilter.isBlank()
+                        || team.getName().toLowerCase(Locale.ROOT).contains(normalizedFilter))
+                .sorted(java.util.Comparator.comparing(Team::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        int maxPage = Math.max(0, (filteredTeams.size() - 1) / 45);
+        int selectedPage = Math.max(0, Math.min(page, maxPage));
+        AdminGuiHolder holder = new AdminGuiHolder(selectedPage, normalizedFilter);
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                plugin.getMessageManager().raw("<dark_gray>TeamEnder Administration"));
+                plugin.getMessageManager().raw("<dark_gray>Teams (" + (selectedPage + 1)
+                        + "/" + (maxPage + 1) + ")"));
         holder.setInventory(inventory);
         int slot = 0;
-        for (Team team : plugin.getTeamManager().getTeams()) {
-            if (slot >= 54) {
-                break;
-            }
+        int start = selectedPage * 45;
+        for (Team team : filteredTeams.subList(start, Math.min(start + 45, filteredTeams.size()))) {
             ItemStack item = new ItemStack(Material.ENDER_CHEST);
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
@@ -330,7 +401,97 @@ public class TeamChestCommand implements TabExecutor {
             }
             inventory.setItem(slot++, item);
         }
+        if (selectedPage > 0) {
+            inventory.setItem(45, navigationItem(Material.ARROW, "<yellow>Vorherige Seite</yellow>", "previous"));
+        }
+        inventory.setItem(49, navigationItem(Material.PAPER,
+                "<gray>Filter: " + (normalizedFilter.isBlank() ? "keiner" : normalizedFilter) + "</gray>", "filter"));
+        if (selectedPage < maxPage) {
+            inventory.setItem(53, navigationItem(Material.ARROW, "<yellow>Nächste Seite</yellow>", "next"));
+        }
         player.openInventory(inventory);
+    }
+
+    private ItemStack navigationItem(Material material, String displayName, String action) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(plugin.getMessageManager().raw(displayName));
+            meta.getPersistentDataContainer().set(NamespacedKey.fromString("teamender:admin_action"),
+                    PersistentDataType.STRING, action);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    private void backup(Player player, String[] args) {
+        if (args.length < 3) {
+            player.sendMessage(Component.text("Verwendung: /tc admin backup <Team>"));
+            return;
+        }
+        Team team = plugin.getTeamManager().getTeamByName(args[2]);
+        if (team == null) {
+            player.sendMessage(Component.text("Team nicht gefunden."));
+            return;
+        }
+        try {
+            String filename = plugin.getTeamBackupManager().createBackup(team);
+            player.sendMessage(plugin.getMessageManager().message("backup_created",
+                    Map.of("file", filename)));
+        } catch (java.io.IOException exception) {
+            plugin.getLogger().warning("Team-Backup fehlgeschlagen: " + exception.getMessage());
+            player.sendMessage(Component.text("Backup konnte nicht erstellt werden.")
+                    .color(NamedTextColor.RED));
+        }
+    }
+
+    private void listBackups(Player player, String[] args) {
+        if (args.length < 3) {
+            player.sendMessage(Component.text("Verwendung: /tc admin backups <Team>"));
+            return;
+        }
+        Team team = plugin.getTeamManager().getTeamByName(args[2]);
+        if (team == null) {
+            player.sendMessage(Component.text("Team nicht gefunden."));
+            return;
+        }
+        try {
+            List<String> backups = plugin.getTeamBackupManager().listBackups(team);
+            if (backups.isEmpty()) {
+                player.sendMessage(Component.text("Für dieses Team gibt es noch keine Backups."));
+                return;
+            }
+            player.sendMessage(Component.text("Backups für " + team.getName() + ":"));
+            backups.forEach(name -> player.sendMessage(Component.text("- " + name)));
+        } catch (java.io.IOException exception) {
+            plugin.getLogger().warning("Team-Backups konnten nicht aufgelistet werden: " + exception.getMessage());
+            player.sendMessage(Component.text("Backups konnten nicht gelesen werden.")
+                    .color(NamedTextColor.RED));
+        }
+    }
+
+    private void restoreBackup(Player player, String[] args) {
+        if (args.length < 5 || !args[4].equalsIgnoreCase("confirm")) {
+            player.sendMessage(Component.text("Verwendung: /tc admin restore <Team> <Datei.yml> confirm"));
+            return;
+        }
+        Team team = plugin.getTeamManager().getTeamByName(args[2]);
+        if (team == null) {
+            player.sendMessage(Component.text("Team nicht gefunden."));
+            return;
+        }
+        plugin.getTeamManager().ensureLiveInventory(team);
+        try {
+            if (!plugin.getTeamBackupManager().restoreInventory(team, args[3])) {
+                player.sendMessage(plugin.getMessageManager().message("backup_not_found", null));
+                return;
+            }
+            player.sendMessage(plugin.getMessageManager().message("backup_restored", null));
+        } catch (java.io.IOException exception) {
+            plugin.getLogger().warning("Team-Backup konnte nicht wiederhergestellt werden: " + exception.getMessage());
+            player.sendMessage(Component.text("Backup konnte nicht wiederhergestellt werden.")
+                    .color(NamedTextColor.RED));
+        }
     }
 
     private void forceAdd(Player player, String[] args) {
@@ -348,7 +509,10 @@ public class TeamChestCommand implements TabExecutor {
             player.sendMessage(Component.text("Der Spieler ist bereits in einem Team."));
             return;
         }
-        plugin.getTeamManager().addMember(team, target.getUniqueId(), TeamRole.MEMBER);
+        if (!plugin.getTeamManager().addMember(team, target.getUniqueId(), TeamRole.MEMBER)) {
+            player.sendMessage(plugin.getMessageManager().message("team_full", null));
+            return;
+        }
         player.sendMessage(plugin.getMessageManager().message("member_added",
                 Map.of("player", target.getName())));
     }
@@ -388,14 +552,10 @@ public class TeamChestCommand implements TabExecutor {
             player.sendMessage(Component.text("Der Spieler muss Mitglied des Teams sein."));
             return;
         }
-        UUID previousOwner = team.getOwner();
-        team.getMembers().put(previousOwner, TeamRole.MEMBER);
-        team.getMembers().put(target.getUniqueId(), TeamRole.OWNER);
-        team.setOwner(target.getUniqueId());
-        plugin.getTeamManager().saveMemberAsync(team.getId(), previousOwner, TeamRole.MEMBER);
-        plugin.getTeamManager().saveMemberAsync(team.getId(), target.getUniqueId(), TeamRole.OWNER);
-        plugin.getTeamManager().saveTeamAsync(team);
-        plugin.getNametagManager().updateAll();
+        if (!plugin.getTeamManager().transferOwnership(team, target.getUniqueId())) {
+            player.sendMessage(Component.text("Owner-Übertragung fehlgeschlagen."));
+            return;
+        }
         player.sendMessage(Component.text("Owner geändert."));
     }
 
@@ -481,11 +641,37 @@ public class TeamChestCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return Arrays.asList("create", "invite", "accept", "deny", "leave", "kick", "list", "disband", "admin");
+            return Arrays.asList("create", "invite", "accept", "deny", "leave", "kick", "list", "disband",
+                    "setowner", "chat", "admin");
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("admin")) {
             return Arrays.asList("gui", "list", "view", "forceadd", "forcekick", "setowner",
-                    "rename", "setcolor", "setsize", "delete", "reload");
+                    "rename", "setcolor", "setsize", "delete", "backup", "backups", "restore", "reload");
+        }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("invite")
+                || args[0].equalsIgnoreCase("kick") || args[0].equalsIgnoreCase("setowner"))) {
+            return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("admin")
+                && List.of("view", "backup", "backups", "restore", "forceadd", "setowner", "rename",
+                "setcolor", "setsize", "delete").contains(args[1].toLowerCase(Locale.ROOT))) {
+            return plugin.getTeamManager().getTeams().stream().map(Team::getName).sorted().toList();
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("admin")
+                && List.of("forceadd", "setowner").contains(args[1].toLowerCase(Locale.ROOT))) {
+            return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("admin")
+                && args[1].equalsIgnoreCase("restore")) {
+            Team team = plugin.getTeamManager().getTeamByName(args[2]);
+            if (team != null) {
+                try {
+                    return plugin.getTeamBackupManager().listBackups(team);
+                } catch (java.io.IOException exception) {
+                    plugin.getLogger().warning("Team-Backups konnten nicht aufgelistet werden: "
+                            + exception.getMessage());
+                }
+            }
         }
         return new ArrayList<>();
     }

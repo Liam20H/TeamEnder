@@ -14,6 +14,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,7 +37,7 @@ public class TeamManager {
         try {
             for (Team team : plugin.getStorage().loadAll()) {
                 teamsById.put(team.getId(), team);
-                teamsByName.put(team.getName().toLowerCase(), team);
+                teamsByName.put(team.getName().toLowerCase(Locale.ROOT), team);
                 for (UUID playerId : team.getMembers().keySet()) {
                     teamsByPlayer.put(playerId, team);
                 }
@@ -57,7 +58,7 @@ public class TeamManager {
     }
 
     public Team getTeamByName(String name) {
-        return teamsByName.get(name.toLowerCase());
+        return teamsByName.get(name.toLowerCase(Locale.ROOT));
     }
 
     public Team getTeam(Player player) {
@@ -69,14 +70,15 @@ public class TeamManager {
     }
 
     public boolean nameAvailable(String name) {
-        return teamsByName.get(name.toLowerCase()) == null;
+        return teamsByName.get(name.toLowerCase(Locale.ROOT)) == null;
     }
 
     public Team createTeam(Player owner, String name) {
         Team team = new Team(UUID.randomUUID(), name, "aqua", owner.getUniqueId(), plugin.getConfigManager().defaultSlots());
         team.getMembers().put(owner.getUniqueId(), TeamRole.OWNER);
         teamsById.put(team.getId(), team);
-        teamsByName.put(name.toLowerCase(), team);
+        teamsByName.put(name.toLowerCase(Locale.ROOT), team);
+        team.setDirty(true);
         teamsByPlayer.put(owner.getUniqueId(), team);
         ensureLiveInventory(team);
         saveTeamAsync(team);
@@ -96,10 +98,15 @@ public class TeamManager {
     }
 
     public void saveTeamAsync(Team team) {
+        byte[] inventoryData = team.getLiveInventory() == null
+                ? team.getPersistedInventory()
+                : InventorySerializer.serialize(team.getLiveInventory().getContents());
+        long savedVersion = team.getDirtyVersion();
+        Team snapshot = new Team(team.getId(), team.getName(), team.getColor(), team.getOwner(), team.getSlots());
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                plugin.getStorage().saveTeam(team);
-                team.setDirty(false);
+                plugin.getStorage().saveTeam(snapshot, inventoryData);
+                team.markSaved(savedVersion);
             } catch (Exception exception) {
                 plugin.getLogger().warning("Konnte Team nicht speichern: " + exception.getMessage());
             }
@@ -108,8 +115,13 @@ public class TeamManager {
 
     public void saveTeamSync(Team team) {
         try {
-            plugin.getStorage().saveTeam(team);
-            team.setDirty(false);
+            byte[] inventoryData = team.getLiveInventory() == null
+                    ? team.getPersistedInventory()
+                    : InventorySerializer.serialize(team.getLiveInventory().getContents());
+            long savedVersion = team.getDirtyVersion();
+            Team snapshot = new Team(team.getId(), team.getName(), team.getColor(), team.getOwner(), team.getSlots());
+            plugin.getStorage().saveTeam(snapshot, inventoryData);
+            team.markSaved(savedVersion);
         } catch (Exception exception) {
             plugin.getLogger().warning("Konnte Team nicht speichern: " + exception.getMessage());
         }
@@ -156,11 +168,45 @@ public class TeamManager {
         invites.remove(playerId);
     }
 
-    public void addMember(Team team, UUID playerId, TeamRole role) {
+    public boolean addMember(Team team, UUID playerId, TeamRole role) {
+        if (team.getMembers().size() >= plugin.getConfigManager().maxMembers()) {
+            return false;
+        }
         team.getMembers().put(playerId, role);
         teamsByPlayer.put(playerId, team);
         saveMemberAsync(team.getId(), playerId, role);
         plugin.getNametagManager().updateAll();
+        return true;
+    }
+
+    public boolean transferOwnership(Team team, UUID newOwner) {
+        if (!team.getMembers().containsKey(newOwner)) {
+            return false;
+        }
+        UUID previousOwner = team.getOwner();
+        if (previousOwner.equals(newOwner)) {
+            return true;
+        }
+        team.getMembers().put(previousOwner, TeamRole.MEMBER);
+        team.getMembers().put(newOwner, TeamRole.OWNER);
+        team.setOwner(newOwner);
+        team.setDirty(true);
+        saveMemberAsync(team.getId(), previousOwner, TeamRole.MEMBER);
+        saveMemberAsync(team.getId(), newOwner, TeamRole.OWNER);
+        saveTeamAsync(team);
+        plugin.getNametagManager().updateAll();
+        return true;
+    }
+
+    public void broadcastTeamChat(Team team, Player sender, String message) {
+        for (UUID memberId : team.getMembers().keySet()) {
+            Player recipient = Bukkit.getPlayer(memberId);
+            if (recipient != null) {
+                recipient.sendMessage(plugin.getMessageManager().raw("<dark_gray>[<aqua>" + team.getName()
+                        + "</aqua>] </dark_gray>").append(
+                        net.kyori.adventure.text.Component.text(sender.getName() + ": " + message)));
+            }
+        }
     }
 
     public void removeMember(Team team, UUID playerId) {
@@ -198,9 +244,10 @@ public class TeamManager {
     }
 
     public void renameTeam(Team team, String name) {
-        teamsByName.remove(team.getName().toLowerCase());
+        teamsByName.remove(team.getName().toLowerCase(Locale.ROOT));
         team.setName(name);
-        teamsByName.put(name.toLowerCase(), team);
+        teamsByName.put(name.toLowerCase(Locale.ROOT), team);
+        team.setDirty(true);
         ensureLiveInventory(team);
         saveTeamAsync(team);
         plugin.getNametagManager().updateAll();
@@ -208,6 +255,7 @@ public class TeamManager {
 
     public void setColor(Team team, String color) {
         team.setColor(color);
+        team.setDirty(true);
         saveTeamAsync(team);
         plugin.getNametagManager().updateAll();
     }
@@ -223,7 +271,7 @@ public class TeamManager {
                 }
             }
         }
-        teamsByName.remove(team.getName().toLowerCase());
+        teamsByName.remove(team.getName().toLowerCase(Locale.ROOT));
         teamsById.remove(team.getId());
         for (UUID member : team.getMembers().keySet()) {
             teamsByPlayer.remove(member);

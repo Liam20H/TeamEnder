@@ -23,19 +23,44 @@ public class InventoryListener implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-        if (event.getInventory().getHolder() instanceof AdminGuiHolder) {
+        if (event.getView().getTopInventory().getHolder() instanceof AdminGuiHolder holder) {
             event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) {
+                return;
+            }
             ItemStack item = event.getCurrentItem();
             if (item == null || !item.hasItemMeta()) {
                 return;
             }
-            String teamId = item.getItemMeta().getPersistentDataContainer().get(
+            var data = item.getItemMeta().getPersistentDataContainer();
+            String action = data.get(
+                    org.bukkit.NamespacedKey.fromString("teamender:admin_action"),
+                    org.bukkit.persistence.PersistentDataType.STRING);
+            if (action != null) {
+                if (!action.equals("filter")) {
+                    org.bukkit.command.PluginCommand command = plugin.getCommand("teamchest");
+                    if (command != null && command.getExecutor() instanceof
+                            de.liam.teamender.command.TeamChestCommand executor) {
+                        int page = holder.getPage() + (action.equals("next") ? 1 : -1);
+                        executor.openAdminGui((org.bukkit.entity.Player) event.getWhoClicked(),
+                                page, holder.getFilter());
+                    }
+                }
+                return;
+            }
+            String teamId = data.get(
                     org.bukkit.NamespacedKey.fromString("teamender:admin_team"),
                     org.bukkit.persistence.PersistentDataType.STRING);
             if (teamId == null) {
                 return;
             }
-            de.liam.teamender.model.Team team = plugin.getTeamManager().getTeam(java.util.UUID.fromString(teamId));
+            java.util.UUID parsedId;
+            try {
+                parsedId = java.util.UUID.fromString(teamId);
+            } catch (IllegalArgumentException exception) {
+                return;
+            }
+            de.liam.teamender.model.Team team = plugin.getTeamManager().getTeam(parsedId);
             if (team == null) {
                 return;
             }

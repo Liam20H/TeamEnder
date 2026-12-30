@@ -30,8 +30,10 @@ public class SQLiteStorage implements StorageProvider {
         }
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl("jdbc:sqlite:" + databaseFile.getAbsolutePath());
+        config.setDriverClassName("org.sqlite.JDBC");
         config.setMaximumPoolSize(4);
         config.setPoolName("TeamEnder-SQLite");
+        config.setConnectionInitSql("PRAGMA foreign_keys=ON");
         dataSource = new HikariDataSource(config);
 
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
@@ -95,7 +97,7 @@ public class SQLiteStorage implements StorageProvider {
     }
 
     @Override
-    public void saveTeam(Team team) throws Exception {
+    public void saveTeam(Team team, byte[] inventoryData) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                  INSERT INTO te_teams(team_id, name, color, owner_uuid, slots, inventory_data, updated_at)
@@ -108,9 +110,6 @@ public class SQLiteStorage implements StorageProvider {
                     inventory_data = excluded.inventory_data,
                     updated_at = excluded.updated_at
                  """)) {
-            byte[] inventoryData = team.getLiveInventory() == null
-                    ? null
-                    : InventorySerializer.serialize(team.getLiveInventory().getContents());
             statement.setString(1, team.getId().toString());
             statement.setString(2, team.getName());
             statement.setString(3, team.getColor());

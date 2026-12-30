@@ -16,7 +16,7 @@ public class SaveScheduler {
     public void start() {
         stop();
         long ticks = plugin.getConfigManager().autoSaveMinutes() * 60L * 20L;
-        task = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, () -> {
+        task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             for (Team team : plugin.getTeamManager().getTeams()) {
                 if (team.isDirty()) {
                     plugin.getTeamManager().saveTeamAsync(team);

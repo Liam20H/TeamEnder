@@ -36,6 +36,10 @@ public class ConfigManager {
         return Math.max(1, get().getInt("team.max-name-length", 12));
     }
 
+    public int maxMembers() {
+        return Math.max(1, get().getInt("team.max-members", 10));
+    }
+
     public int autoSaveMinutes() {
         return Math.max(1, get().getInt("chest.auto-save-minutes", 5));
     }

@@ -9,7 +9,7 @@ import java.util.UUID;
 public interface StorageProvider extends AutoCloseable {
     void initialize() throws Exception;
     List<Team> loadAll() throws Exception;
-    void saveTeam(Team team) throws Exception;
+    void saveTeam(Team team, byte[] inventoryData) throws Exception;
     void deleteTeam(UUID teamId) throws Exception;
     void saveMember(UUID teamId, UUID playerId, TeamRole role, long joinedAt) throws Exception;
     void deleteMember(UUID playerId) throws Exception;

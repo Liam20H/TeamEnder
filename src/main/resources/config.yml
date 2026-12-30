@@ -1,6 +1,3 @@
-storage:
-  type: "sqlite"
-
 chest:
   default-slots: 27
   open-on-shift-right-click: true
@@ -13,6 +10,7 @@ chest:
 
 team:
   max-name-length: 12
+  max-members: 10
   invite-timeout-seconds: 60
   allowed-colors:
     - "aqua"

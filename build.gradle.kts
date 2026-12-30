@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "de.liam"
-version = "1.0.0"
+version = "1.1.0"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21
@@ -15,6 +15,7 @@ dependencies {
     compileOnly("me.clip:placeholderapi:2.11.6")
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
     implementation("com.zaxxer:HikariCP:6.3.0")
+    implementation("org.mariadb.jdbc:mariadb-java-client:3.5.11")
 }
 
 tasks.processResources {
@@ -26,4 +27,7 @@ tasks.processResources {
 
 tasks.jar {
     archiveBaseName.set("TeamEnder")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
 }

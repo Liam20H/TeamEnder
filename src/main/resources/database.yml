@@ -1,0 +1,20 @@
+# Wähle sqlite, mysql oder mariadb.
+storage:
+  type: "sqlite"
+
+# SQLite speichert lokal im plugins/TeamEnder-Verzeichnis.
+sqlite:
+  file: "data.db"
+
+# MySQL und MariaDB verwenden denselben MariaDB-JDBC-Treiber.
+# Zugangsdaten nur auf dem Server in dieser Datei eintragen.
+mysql:
+  host: "127.0.0.1"
+  port: 3306
+  database: "teamender"
+  username: "teamender"
+  password: ""
+  use-ssl: false
+
+pool:
+  maximum-size: 10

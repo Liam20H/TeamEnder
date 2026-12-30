@@ -1,6 +1,6 @@
 name: TeamEnder
 main: de.liam.teamender.TeamEnderPlugin
-version: 1.0.0
+version: "${version}"
 api-version: "1.21"
 author: Liam
 softdepend: [PlaceholderAPI]
@@ -19,6 +19,10 @@ permissions:
   teamender.kick:
     default: true
   teamender.disband:
+    default: true
+  teamender.owner:
+    default: true
+  teamender.chat:
     default: true
   teamender.admin:
     default: op

@@ -5,6 +5,7 @@ import org.bukkit.inventory.Inventory;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class Team {
     private final UUID id;
@@ -16,6 +17,7 @@ public class Team {
     private Inventory liveInventory;
     private byte[] persistedInventory;
     private volatile boolean dirty;
+    private final AtomicLong dirtyVersion = new AtomicLong();
 
     public Team(UUID id, String name, String color, UUID owner, int slots) {
         this.id = id;
@@ -40,5 +42,16 @@ public class Team {
     public byte[] getPersistedInventory() { return persistedInventory; }
     public void setPersistedInventory(byte[] persistedInventory) { this.persistedInventory = persistedInventory; }
     public boolean isDirty() { return dirty; }
-    public void setDirty(boolean dirty) { this.dirty = dirty; }
+    public void setDirty(boolean dirty) {
+        if (dirty) {
+            dirtyVersion.incrementAndGet();
+        }
+        this.dirty = dirty;
+    }
+    public long getDirtyVersion() { return dirtyVersion.get(); }
+    public void markSaved(long savedVersion) {
+        if (dirtyVersion.get() == savedVersion) {
+            dirty = false;
+        }
+    }
 }

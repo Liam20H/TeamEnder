@@ -2,6 +2,7 @@ package de.liam.teamender;
 
 import de.liam.teamender.command.TeamChestCommand;
 import de.liam.teamender.config.ConfigManager;
+import de.liam.teamender.config.DatabaseConfig;
 import de.liam.teamender.config.MessageManager;
 import de.liam.teamender.listener.CraftingListener;
 import de.liam.teamender.listener.EnderChestListener;
@@ -11,8 +12,8 @@ import de.liam.teamender.manager.ItemManager;
 import de.liam.teamender.manager.NametagManager;
 import de.liam.teamender.manager.PlaceholderHook;
 import de.liam.teamender.manager.SaveScheduler;
+import de.liam.teamender.manager.TeamBackupManager;
 import de.liam.teamender.manager.TeamManager;
-import de.liam.teamender.storage.SQLiteStorage;
 import de.liam.teamender.storage.StorageProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
@@ -20,17 +21,18 @@ import org.bukkit.entity.HumanEntity;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.util.List;
 
 public class TeamEnderPlugin extends JavaPlugin {
     private ConfigManager configManager;
+    private DatabaseConfig databaseConfig;
     private MessageManager messageManager;
     private StorageProvider storage;
     private TeamManager teamManager;
     private NametagManager nametagManager;
     private ItemManager itemManager;
     private SaveScheduler saveScheduler;
+    private TeamBackupManager teamBackupManager;
     private PlaceholderHook placeholderHook;
 
     @Override
@@ -39,19 +41,22 @@ public class TeamEnderPlugin extends JavaPlugin {
         saveResource("messages.yml", false);
 
         configManager = new ConfigManager(this);
+        databaseConfig = new DatabaseConfig(this);
         messageManager = new MessageManager(this);
         configManager.reload();
 
         try {
-            storage = new SQLiteStorage(new File(getDataFolder(), "data.db"));
+            storage = databaseConfig.createProvider();
             storage.initialize();
         } catch (Exception exception) {
-            getLogger().severe("SQLite konnte nicht initialisiert werden: " + exception.getMessage());
+            getLogger().severe("Datenbank konnte nicht initialisiert werden ("
+                    + exception.getClass().getSimpleName() + "): " + exception.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
 
         teamManager = new TeamManager(this);
+        teamBackupManager = new TeamBackupManager(this, teamManager);
         nametagManager = new NametagManager(this);
         itemManager = new ItemManager(this);
         saveScheduler = new SaveScheduler(this);
@@ -87,6 +92,7 @@ public class TeamEnderPlugin extends JavaPlugin {
         if (itemManager != null) {
             itemManager.unregisterCraftingRecipes();
         }
+        HandlerList.unregisterAll(this);
         if (teamManager != null) {
             for (de.liam.teamender.model.Team team : teamManager.getTeams()) {
                 if (team.getLiveInventory() != null) {
@@ -97,7 +103,6 @@ public class TeamEnderPlugin extends JavaPlugin {
             }
             teamManager.saveAllDirtySync();
         }
-        HandlerList.unregisterAll(this);
         if (placeholderHook != null) {
             placeholderHook.unregister();
         }
@@ -112,6 +117,7 @@ public class TeamEnderPlugin extends JavaPlugin {
 
     public void reloadPlugin() {
         configManager.reload();
+        databaseConfig.reload();
         messageManager.reload();
         saveScheduler.stop();
         saveScheduler.start();
@@ -122,6 +128,10 @@ public class TeamEnderPlugin extends JavaPlugin {
 
     public ConfigManager getConfigManager() {
         return configManager;
+    }
+
+    public DatabaseConfig getDatabaseConfig() {
+        return databaseConfig;
     }
 
     public MessageManager getMessageManager() {
@@ -142,5 +152,9 @@ public class TeamEnderPlugin extends JavaPlugin {
 
     public ItemManager getItemManager() {
         return itemManager;
+    }
+
+    public TeamBackupManager getTeamBackupManager() {
+        return teamBackupManager;
     }
 }
