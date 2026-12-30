@@ -43,4 +43,8 @@ public class ConfigManager {
     public int autoSaveMinutes() {
         return Math.max(1, get().getInt("chest.auto-save-minutes", 5));
     }
+
+    public int backupRetentionPerTeam() {
+        return Math.max(1, get().getInt("backup.max-per-team", 20));
+    }
 }

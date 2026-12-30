@@ -74,8 +74,7 @@ public class InventoryListener implements Listener {
                             "- " + member.getName() + " (" + team.getMembers().get(memberId) + ")"));
                 }
             } else {
-                plugin.getTeamManager().ensureLiveInventory(team);
-                player.openInventory(team.getLiveInventory());
+                plugin.getTeamManager().openTeamInventory(player, team);
             }
             return;
         }
@@ -84,6 +83,11 @@ public class InventoryListener implements Listener {
             return;
         }
         Team team = holder.getTeam();
+        if (!plugin.getTeamManager().hasInventoryLease(team.getId())) {
+            event.setCancelled(true);
+            event.getWhoClicked().sendMessage(plugin.getMessageManager().message("chest_lock_lost", null));
+            return;
+        }
         if (event.getCurrentItem() != null && isBlacklisted(event.getCurrentItem())) {
             if (event.getClickedInventory() == top) {
                 event.setCancelled(true);
@@ -104,6 +108,11 @@ public class InventoryListener implements Listener {
         if (!(event.getInventory().getHolder() instanceof TeamInventoryHolder holder)) {
             return;
         }
+        if (!plugin.getTeamManager().hasInventoryLease(holder.getTeam().getId())) {
+            event.setCancelled(true);
+            event.getWhoClicked().sendMessage(plugin.getMessageManager().message("chest_lock_lost", null));
+            return;
+        }
         for (ItemStack item : event.getNewItems().values()) {
             if (isBlacklisted(item)) {
                 event.setCancelled(true);
@@ -118,10 +127,7 @@ public class InventoryListener implements Listener {
         if (!(event.getInventory().getHolder() instanceof TeamInventoryHolder holder)) {
             return;
         }
-        Team team = holder.getTeam();
-        if (team.isDirty()) {
-            plugin.getTeamManager().saveTeamAsync(team);
-        }
+        plugin.getTeamManager().onTeamInventoryClosed(holder.getTeam());
     }
 
     private boolean isBlacklisted(ItemStack item) {

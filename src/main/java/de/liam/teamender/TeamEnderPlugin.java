@@ -101,7 +101,7 @@ public class TeamEnderPlugin extends JavaPlugin {
                     }
                 }
             }
-            teamManager.saveAllDirtySync();
+            teamManager.shutdown();
         }
         if (placeholderHook != null) {
             placeholderHook.unregister();

@@ -97,7 +97,7 @@ public class SQLiteStorage implements StorageProvider {
     }
 
     @Override
-    public void saveTeam(Team team, byte[] inventoryData) throws Exception {
+    public void saveTeam(Team team, byte[] inventoryData, UUID leaseOwner) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                  INSERT INTO te_teams(team_id, name, color, owner_uuid, slots, inventory_data, updated_at)

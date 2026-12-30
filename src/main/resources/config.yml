@@ -29,3 +29,6 @@ nametag:
 
 admin:
   audit-log-console: true
+
+backup:
+  max-per-team: 20

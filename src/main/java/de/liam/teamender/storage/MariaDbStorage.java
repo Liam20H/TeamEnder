@@ -62,6 +62,15 @@ public class MariaDbStorage implements StorageProvider {
                         FOREIGN KEY (team_id) REFERENCES te_teams(team_id) ON DELETE CASCADE
                 ) ENGINE=InnoDB
                 """);
+            statement.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS te_inventory_locks (
+                    team_id CHAR(36) PRIMARY KEY,
+                    server_id CHAR(36) NOT NULL,
+                    expires_at BIGINT NOT NULL,
+                    CONSTRAINT fk_te_inventory_locks_team
+                        FOREIGN KEY (team_id) REFERENCES te_teams(team_id) ON DELETE CASCADE
+                ) ENGINE=InnoDB
+                """);
         }
     }
 
@@ -103,7 +112,7 @@ public class MariaDbStorage implements StorageProvider {
     }
 
     @Override
-    public void saveTeam(Team team, byte[] inventoryData) throws Exception {
+    public void saveTeam(Team team, byte[] inventoryData, UUID leaseOwner) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                  INSERT INTO te_teams(team_id, name, color, owner_uuid, slots, inventory_data, updated_at)
@@ -113,7 +122,10 @@ public class MariaDbStorage implements StorageProvider {
                     color = VALUES(color),
                     owner_uuid = VALUES(owner_uuid),
                     slots = VALUES(slots),
-                    inventory_data = VALUES(inventory_data),
+                    inventory_data = CASE WHEN EXISTS (
+                        SELECT 1 FROM te_inventory_locks
+                        WHERE team_id = ? AND server_id = ? AND expires_at > ?
+                    ) THEN VALUES(inventory_data) ELSE inventory_data END,
                     updated_at = VALUES(updated_at)
                  """)) {
             statement.setString(1, team.getId().toString());
@@ -123,6 +135,70 @@ public class MariaDbStorage implements StorageProvider {
             statement.setInt(5, team.getSlots());
             statement.setBytes(6, inventoryData);
             statement.setLong(7, System.currentTimeMillis());
+            statement.setString(8, team.getId().toString());
+            statement.setString(9, leaseOwner == null ? "" : leaseOwner.toString());
+            statement.setLong(10, System.currentTimeMillis());
+            statement.executeUpdate();
+        }
+    }
+
+    @Override
+    public boolean acquireInventoryLease(UUID teamId, UUID serverId, long now, long expiresAt) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                 INSERT INTO te_inventory_locks(team_id, server_id, expires_at)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    server_id = CASE
+                        WHEN expires_at <= ? OR server_id = ? THEN ?
+                        ELSE server_id
+                    END,
+                    expires_at = CASE
+                        WHEN expires_at <= ? OR server_id = ? THEN ?
+                        ELSE expires_at
+                    END
+                 """)) {
+            statement.setString(1, teamId.toString());
+            statement.setString(2, serverId.toString());
+            statement.setLong(3, expiresAt);
+            statement.setLong(4, now);
+            statement.setString(5, serverId.toString());
+            statement.setString(6, serverId.toString());
+            statement.setLong(7, now);
+            statement.setString(8, serverId.toString());
+            statement.setLong(9, expiresAt);
+            statement.executeUpdate();
+        }
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT server_id FROM te_inventory_locks WHERE team_id = ? AND expires_at > ?")) {
+            statement.setString(1, teamId.toString());
+            statement.setLong(2, now);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() && serverId.toString().equals(result.getString("server_id"));
+            }
+        }
+    }
+
+    @Override
+    public boolean renewInventoryLease(UUID teamId, UUID serverId, long expiresAt) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "UPDATE te_inventory_locks SET expires_at = ? WHERE team_id = ? AND server_id = ?")) {
+            statement.setLong(1, expiresAt);
+            statement.setString(2, teamId.toString());
+            statement.setString(3, serverId.toString());
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    @Override
+    public void releaseInventoryLease(UUID teamId, UUID serverId) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "DELETE FROM te_inventory_locks WHERE team_id = ? AND server_id = ?")) {
+            statement.setString(1, teamId.toString());
+            statement.setString(2, serverId.toString());
             statement.executeUpdate();
         }
     }

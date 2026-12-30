@@ -54,28 +54,32 @@ public class DatabaseConfig {
             return new SQLiteStorage(databaseFile);
         }
         if (type.equals("mysql") || type.equals("mariadb")) {
-            String host = required("mysql.host");
-            String database = required("mysql.database");
-            String username = required("mysql.username");
-            if (!host.matches("[A-Za-z0-9.-]+") || !database.matches("[A-Za-z0-9_]+")) {
-                throw new IllegalArgumentException("database.yml: mysql.host oder mysql.database ist ungültig.");
-            }
-            int port = config.getInt("mysql.port", 3306);
-            if (port < 1 || port > 65535) {
-                throw new IllegalArgumentException("database.yml: mysql.port muss zwischen 1 und 65535 liegen.");
-            }
-            boolean useSsl = config.getBoolean("mysql.use-ssl", false);
-            String jdbcUrl = "jdbc:mariadb://" + host + ":" + port + "/" + database
-                    + "?sslMode=" + (useSsl ? "verify-full" : "disable");
-            int maximumPoolSize = Math.max(1, Math.min(64, config.getInt("pool.maximum-size", 10)));
-            return new MariaDbStorage(
-                    jdbcUrl,
-                    username,
-                    config.getString("mysql.password", ""),
-                    maximumPoolSize);
+            return createMariaDbProvider();
         }
         throw new IllegalArgumentException("Unbekannter database.yml storage.type: " + type
                 + " (erlaubt: sqlite, mysql, mariadb).");
+    }
+
+    public boolean isSqliteStorage() {
+        return "sqlite".equalsIgnoreCase(config.getString("storage.type", "sqlite"));
+    }
+
+    public MariaDbStorage createMariaDbProvider() {
+        String host = required("mysql.host");
+        String database = required("mysql.database");
+        String username = required("mysql.username");
+        if (!host.matches("[A-Za-z0-9.-]+") || !database.matches("[A-Za-z0-9_]+")) {
+            throw new IllegalArgumentException("database.yml: mysql.host oder mysql.database ist ungültig.");
+        }
+        int port = config.getInt("mysql.port", 3306);
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("database.yml: mysql.port muss zwischen 1 und 65535 liegen.");
+        }
+        boolean useSsl = config.getBoolean("mysql.use-ssl", false);
+        String jdbcUrl = "jdbc:mariadb://" + host + ":" + port + "/" + database
+                + "?sslMode=" + (useSsl ? "verify-full" : "disable");
+        int maximumPoolSize = Math.max(1, Math.min(64, config.getInt("pool.maximum-size", 10)));
+        return new MariaDbStorage(jdbcUrl, username, config.getString("mysql.password", ""), maximumPoolSize);
     }
 
     private String required(String path) {

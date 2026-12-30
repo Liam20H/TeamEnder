@@ -8,6 +8,7 @@ import org.bukkit.scheduler.BukkitTask;
 public class SaveScheduler {
     private final TeamEnderPlugin plugin;
     private BukkitTask task;
+    private BukkitTask leaseTask;
 
     public SaveScheduler(TeamEnderPlugin plugin) {
         this.plugin = plugin;
@@ -23,12 +24,21 @@ public class SaveScheduler {
                 }
             }
         }, ticks, ticks);
+        leaseTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            for (Team team : plugin.getTeamManager().getLeasedTeams()) {
+                plugin.getTeamManager().maintainInventoryLease(team);
+            }
+        }, 100L, 100L);
     }
 
     public void stop() {
         if (task != null) {
             task.cancel();
             task = null;
+        }
+        if (leaseTask != null) {
+            leaseTask.cancel();
+            leaseTask = null;
         }
     }
 }

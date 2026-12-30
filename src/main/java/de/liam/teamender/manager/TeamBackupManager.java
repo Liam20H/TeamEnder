@@ -17,15 +17,20 @@ import java.util.List;
 
 public class TeamBackupManager {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
+    private final TeamEnderPlugin plugin;
     private final File backupDirectory;
     private final TeamManager teamManager;
 
     public TeamBackupManager(TeamEnderPlugin plugin, TeamManager teamManager) {
+        this.plugin = plugin;
         this.backupDirectory = new File(plugin.getDataFolder(), "backups");
         this.teamManager = teamManager;
     }
 
     public String createBackup(Team team) throws IOException {
+        if (!teamManager.hasInventoryLease(team.getId())) {
+            throw new IOException("Die Team-Kiste muss vor dem Backup geöffnet sein.");
+        }
         if (team.getLiveInventory() == null) {
             teamManager.ensureLiveInventory(team);
         }
@@ -43,10 +48,30 @@ public class TeamBackupManager {
         backup.set("inventory", Base64.getEncoder().encodeToString(
                 InventorySerializer.serialize(team.getLiveInventory().getContents())));
         backup.save(new File(backupDirectory, filename));
+        rotateBackups(team);
         return filename;
     }
 
+    private void rotateBackups(Team team) throws IOException {
+        List<java.nio.file.Path> backups;
+        String prefix = "team-" + team.getId() + "-";
+        try (var files = Files.list(backupDirectory.toPath())) {
+            backups = files
+                    .filter(path -> path.getFileName().toString().startsWith(prefix)
+                            && path.getFileName().toString().endsWith(".yml"))
+                    .sorted(Comparator.comparing((java.nio.file.Path path) ->
+                            path.getFileName().toString()).reversed())
+                    .toList();
+        }
+        for (int index = plugin.getConfigManager().backupRetentionPerTeam(); index < backups.size(); index++) {
+            Files.deleteIfExists(backups.get(index));
+        }
+    }
+
     public boolean restoreInventory(Team team, String filename) throws IOException {
+        if (!teamManager.hasInventoryLease(team.getId())) {
+            throw new IOException("Die Team-Kiste muss vor der Wiederherstellung geöffnet sein.");
+        }
         if (filename == null || !filename.matches("[A-Za-z0-9._-]+\\.yml")) {
             return false;
         }

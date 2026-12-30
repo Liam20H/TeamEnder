@@ -50,8 +50,7 @@ public class EnderChestListener implements Listener {
             event.getPlayer().sendMessage(plugin.getMessageManager().message("not_in_team", null));
             return;
         }
-        plugin.getTeamManager().ensureLiveInventory(team);
-        event.getPlayer().openInventory(team.getLiveInventory());
+        plugin.getTeamManager().openTeamInventory(event.getPlayer(), team);
     }
 
     @EventHandler
