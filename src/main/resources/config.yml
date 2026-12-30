@@ -1,0 +1,33 @@
+storage:
+  type: "sqlite"
+
+chest:
+  default-slots: 27
+  open-on-shift-right-click: true
+  crafting-conversion-enabled: true
+  item-name: "<aqua><bold>Team-Enderkiste</bold></aqua>"
+  item-lore:
+    - "<gray>Öffnet deine geteilte Team-Kiste</gray>"
+  auto-save-minutes: 5
+  blacklist-materials: []
+
+team:
+  max-name-length: 12
+  invite-timeout-seconds: 60
+  allowed-colors:
+    - "aqua"
+    - "green"
+    - "red"
+    - "gold"
+    - "yellow"
+    - "light_purple"
+    - "blue"
+    - "white"
+
+nametag:
+  enabled: true
+  position: "SUFFIX"
+  format: " <dark_gray>[<%color%>%team%</%color%>]</dark_gray>"
+
+admin:
+  audit-log-console: true

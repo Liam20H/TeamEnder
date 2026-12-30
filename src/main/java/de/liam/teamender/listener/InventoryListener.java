@@ -1,0 +1,113 @@
+package de.liam.teamender.listener;
+
+import de.liam.teamender.TeamEnderPlugin;
+import de.liam.teamender.TeamInventoryHolder;
+import de.liam.teamender.model.Team;
+import org.bukkit.Material;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.List;
+
+public class InventoryListener implements Listener {
+    private final TeamEnderPlugin plugin;
+
+    public InventoryListener(TeamEnderPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent event) {
+        if (event.getInventory().getHolder() instanceof AdminGuiHolder) {
+            event.setCancelled(true);
+            ItemStack item = event.getCurrentItem();
+            if (item == null || !item.hasItemMeta()) {
+                return;
+            }
+            String teamId = item.getItemMeta().getPersistentDataContainer().get(
+                    org.bukkit.NamespacedKey.fromString("teamender:admin_team"),
+                    org.bukkit.persistence.PersistentDataType.STRING);
+            if (teamId == null) {
+                return;
+            }
+            de.liam.teamender.model.Team team = plugin.getTeamManager().getTeam(java.util.UUID.fromString(teamId));
+            if (team == null) {
+                return;
+            }
+            org.bukkit.entity.Player player = (org.bukkit.entity.Player) event.getWhoClicked();
+            if (event.isRightClick()) {
+                player.sendMessage(plugin.getMessageManager().message("prefix", null)
+                        .append(net.kyori.adventure.text.Component.text(" Team: " + team.getName())));
+                for (java.util.UUID memberId : team.getMembers().keySet()) {
+                    org.bukkit.OfflinePlayer member = plugin.getServer().getOfflinePlayer(memberId);
+                    player.sendMessage(net.kyori.adventure.text.Component.text(
+                            "- " + member.getName() + " (" + team.getMembers().get(memberId) + ")"));
+                }
+            } else {
+                plugin.getTeamManager().ensureLiveInventory(team);
+                player.openInventory(team.getLiveInventory());
+            }
+            return;
+        }
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof TeamInventoryHolder holder)) {
+            return;
+        }
+        Team team = holder.getTeam();
+        if (event.getCurrentItem() != null && isBlacklisted(event.getCurrentItem())) {
+            if (event.getClickedInventory() == top) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        if (event.getCursor() != null && isBlacklisted(event.getCursor())) {
+            if (event.getRawSlot() < top.getSize()) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        team.setDirty(true);
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        if (!(event.getInventory().getHolder() instanceof TeamInventoryHolder holder)) {
+            return;
+        }
+        for (ItemStack item : event.getNewItems().values()) {
+            if (isBlacklisted(item)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        holder.getTeam().setDirty(true);
+    }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof TeamInventoryHolder holder)) {
+            return;
+        }
+        Team team = holder.getTeam();
+        if (team.isDirty()) {
+            plugin.getTeamManager().saveTeamAsync(team);
+        }
+    }
+
+    private boolean isBlacklisted(ItemStack item) {
+        if (item == null) {
+            return false;
+        }
+        List<String> materials = plugin.getConfigManager().get().getStringList("chest.blacklist-materials");
+        try {
+            return materials.stream().anyMatch(name -> item.getType() == Material.valueOf(name.toUpperCase()));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+}

@@ -1,0 +1,24 @@
+name: TeamEnder
+main: de.liam.teamender.TeamEnderPlugin
+version: 1.0.0
+api-version: "1.21"
+author: Liam
+softdepend: [PlaceholderAPI]
+commands:
+  teamchest:
+    aliases: [tc, tec]
+    description: Verwalte deine Team-Ender-Kiste
+    usage: /<command>
+permissions:
+  teamender.use:
+    default: true
+  teamender.create:
+    default: true
+  teamender.invite:
+    default: true
+  teamender.kick:
+    default: true
+  teamender.disband:
+    default: true
+  teamender.admin:
+    default: op
