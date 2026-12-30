@@ -21,6 +21,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.List;
 
 public class TeamEnderPlugin extends JavaPlugin {
     private ConfigManager configManager;

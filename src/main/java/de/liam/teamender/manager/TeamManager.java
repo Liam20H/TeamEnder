@@ -64,10 +64,6 @@ public class TeamManager {
         return teamsByPlayer.get(player.getUniqueId());
     }
 
-    public Team getTeam(UUID playerId) {
-        return teamsByPlayer.get(playerId);
-    }
-
     public Collection<Team> getTeams() {
         return teamsById.values();
     }
