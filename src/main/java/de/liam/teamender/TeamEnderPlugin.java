@@ -102,7 +102,11 @@ public class TeamEnderPlugin extends JavaPlugin {
             placeholderHook.unregister();
         }
         if (storage != null) {
-            storage.close();
+            try {
+                storage.close();
+            } catch (Exception exception) {
+                getLogger().warning("Storage konnte nicht geschlossen werden: " + exception.getMessage());
+            }
         }
     }
 
